@@ -19,3 +19,15 @@ data/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+backend/static/
+
+# Desktop / Tauri
+node_modules/
+src-tauri/target/
+src-tauri/llm-council-api-*
+src-tauri/gen/
+dist/
+*.spec.bak
+
+# PyInstaller
+build/

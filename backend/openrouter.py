@@ -2,7 +2,7 @@
 
 import httpx
 from typing import List, Dict, Any, Optional
-from .config import OPENROUTER_API_KEY, OPENROUTER_API_URL
+from .config import OPENROUTER_API_URL, get_openrouter_api_key
 
 
 def _extract_error_message(response: httpx.Response) -> str:
@@ -40,14 +40,15 @@ async def query_model(
         or dict with 'error' and optional 'status_code' on failure, or None if
         the API key is missing.
     """
-    if not OPENROUTER_API_KEY:
+    api_key = get_openrouter_api_key()
+    if not api_key:
         return {
-            "error": "OPENROUTER_API_KEY is not set. Add it to your .env file.",
+            "error": "OpenRouter API key is not configured. Add it in Settings.",
             "status_code": None,
         }
 
     headers = {
-        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
 

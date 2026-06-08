@@ -2,9 +2,50 @@
  * API client for the LLM Council backend.
  */
 
-const API_BASE = 'http://localhost:8001';
+const API_BASE = import.meta.env.VITE_API_BASE ?? '';
 
 export const api = {
+  /**
+   * Check whether an API key is configured.
+   */
+  async getSettings() {
+    const response = await fetch(`${API_BASE}/api/settings`);
+    if (!response.ok) {
+      throw new Error('Failed to load settings');
+    }
+    return response.json();
+  },
+
+  /**
+   * Save the OpenRouter API key.
+   */
+  async saveSettings(apiKey) {
+    const response = await fetch(`${API_BASE}/api/settings`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ api_key: apiKey }),
+    });
+    if (!response.ok) {
+      throw new Error('Failed to save settings');
+    }
+    return response.json();
+  },
+
+  /**
+   * Clear the stored API key.
+   */
+  async clearSettings() {
+    const response = await fetch(`${API_BASE}/api/settings`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      throw new Error('Failed to clear settings');
+    }
+    return response.json();
+  },
+
   /**
    * List all conversations.
    */

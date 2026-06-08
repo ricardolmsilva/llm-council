@@ -3,6 +3,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import List, Dict, Any
 import uuid
@@ -10,14 +11,25 @@ import json
 import asyncio
 
 from . import storage
+from .config import STATIC_DIR, get_openrouter_api_key
+from .settings import (
+    get_api_key_configured,
+    save_api_key,
+    clear_api_key,
+)
 from .council import run_full_council, generate_conversation_title, stage1_collect_responses, stage2_collect_rankings, stage3_synthesize_final, calculate_aggregate_rankings
 
 app = FastAPI(title="LLM Council API")
 
-# Enable CORS for local development
+# Enable CORS for local development and Tauri webview
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:8001",
+        "tauri://localhost",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -32,6 +44,11 @@ class CreateConversationRequest(BaseModel):
 class SendMessageRequest(BaseModel):
     """Request to send a message in a conversation."""
     content: str
+
+
+class SettingsRequest(BaseModel):
+    """Request to update application settings."""
+    api_key: str
 
 
 class ConversationMetadata(BaseModel):
@@ -50,10 +67,38 @@ class Conversation(BaseModel):
     messages: List[Dict[str, Any]]
 
 
-@app.get("/")
-async def root():
-    """Health check endpoint."""
-    return {"status": "ok", "service": "LLM Council API"}
+@app.get("/health")
+async def health():
+    """Health check endpoint for the desktop sidecar."""
+    return {
+        "status": "ok",
+        "service": "LLM Council API",
+        "api_key_configured": get_api_key_configured() or bool(get_openrouter_api_key()),
+    }
+
+
+@app.get("/api/settings")
+async def get_settings():
+    """Return whether an API key is configured (never expose the key)."""
+    configured = get_api_key_configured() or bool(get_openrouter_api_key())
+    return {"configured": configured}
+
+
+@app.post("/api/settings")
+async def update_settings(request: SettingsRequest):
+    """Save the OpenRouter API key."""
+    api_key = request.api_key.strip()
+    if not api_key:
+        raise HTTPException(status_code=400, detail="API key cannot be empty")
+    save_api_key(api_key)
+    return {"configured": True}
+
+
+@app.delete("/api/settings")
+async def delete_settings():
+    """Clear the stored API key."""
+    clear_api_key()
+    return {"configured": bool(get_openrouter_api_key())}
 
 
 @app.get("/api/conversations", response_model=List[ConversationMetadata])
@@ -194,6 +239,24 @@ async def send_message_stream(conversation_id: str, request: SendMessageRequest)
     )
 
 
+def _mount_static_files() -> None:
+    """Serve the built frontend when static assets are available."""
+    index_file = STATIC_DIR / "index.html"
+    if not index_file.exists():
+        return
+
+    app.mount(
+        "/",
+        StaticFiles(directory=str(STATIC_DIR), html=True),
+        name="frontend",
+    )
+
+
+_mount_static_files()
+
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8001)
+    from .config import API_HOST, API_PORT
+
+    uvicorn.run(app, host=API_HOST, port=API_PORT)
